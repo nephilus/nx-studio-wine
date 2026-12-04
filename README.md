@@ -7,10 +7,10 @@ This project does **not** redistribute NX Studio. Download the Windows installer
 ## Tested configuration
 
 - NX Studio 1.10.1
-- Wine Staging 11.17
+- Stock Wine Staging 11.23 (separately pinned); originally tested with 11.17
 - Microsoft Edge WebView2 Runtime 153.0.4234.32
 - Hyprland on Wayland
-- Two HiDPI monitors at scale 2
+- HiDPI and mixed-scale monitors
 - Arch Linux / Omarchy
 
 Other recent Wine and Hyprland versions may work but have not been verified.
@@ -50,6 +50,8 @@ sudo pacman -S xdotool
 
 Also install the 32-bit graphics/audio libraries required by your Wine package. On non-Arch distributions, install equivalent packages for Wine and, when needed, `xdotool`.
 
+For an independent Wine pin, extract a signature-verified Wine package to its own versioned directory. Use its `usr` directory (the one containing `bin/wine`) as the runtime root. Wine's host dependencies must still be installed.
+
 ## Install
 
 1. Download the current Windows installer from the [official Nikon Download Center](https://downloadcenter.nikonimglib.com/en/products/564/NX_Studio.html).
@@ -67,6 +69,7 @@ The installer creates or updates:
 
 - Wine prefix: `~/.local/share/nx-studio/prefix`
 - Launchers: `~/.local/bin/nx-studio` and `~/.local/bin/nx-studio-hyprland`
+- Wine selector: `~/.local/bin/nx-studio-wine-env` (shared by the launchers and tools)
 - Desktop entries: `NX Studio` and `NX Studio (Hyprland Multi-Monitor)`
 
 Only the plain `NX Studio` desktop entry registers as a photo MIME handler. Opening a photo from a file manager therefore uses the launcher without Hyprland-specific workarounds; select the Hyprland entry explicitly when those workarounds are required.
@@ -106,6 +109,19 @@ nx-studio-hyprland
 
 Both launchers forward file paths to NX Studio.
 
+### Pin Wine and roll back independently
+
+Without a pin, NX Studio uses `wine` on `PATH` and the default prefix. To pin it, create the user-owned `${XDG_CONFIG_HOME:-$HOME/.config}/nx-studio/environment`:
+
+```sh
+nx_wine_runtime="$HOME/.local/opt/nx-studio/wine-staging-11.23"
+nx_wine_prefix="$HOME/.local/share/nx-studio/prefix-11.23"
+```
+
+Those paths must point to an extracted runtime and the NX Studio prefix built or tested with it. Both launchers, the installer, and the folder permission check use this pair. An invalid explicit runtime fails rather than falling back to system Wine. For a one-off trial, set `NX_STUDIO_WINE_RUNTIME` and `NX_STUDIO_WINEPREFIX` together; these take precedence over the file.
+
+Before upgrading, quit NX Studio and wait for the old pair's wineserver to stop. Copy the quiescent prefix to a new path; never run the candidate Wine against the old prefix. Test Nikon ID sign-in if prompted, NEF preview, adjustment sidecar save, and JPEG export on the copy. Keep the original runtime, prefix, and environment file. Once both sessions are stopped, use a temporary file in the same configuration directory and rename it over `environment` so both paths change together. Roll back the same way, restoring the old pair together. Do not downgrade system Wine or open a migrated prefix with the old runtime.
+
 ## Troubleshooting
 
 ### A dialog still appears off-screen
@@ -124,18 +140,25 @@ The Hyprland multi-monitor launcher detects and unmaps this internal helper. Do 
 
 ### Nikon ID/OAuth login is blank
 
+
+On mixed-scale Hyprland displays, first move the exact sign-in popup onto a visible workspace and wait for it to repaint. A blank popup in an isolated clone does not by itself show that WebView2 or the new Wine version is broken.
 The login flow is rendered by Microsoft Edge WebView2. Confirm that the Runtime exists inside the NX Studio prefix:
 
 ```sh
-find "$HOME/.local/share/nx-studio/prefix/drive_c/Program Files (x86)/Microsoft/EdgeWebView/Application" \
-  -name msedgewebview2.exe
+(
+  . "$HOME/.local/bin/nx-studio-wine-env"
+  find "$WINEPREFIX/drive_c/Program Files (x86)/Microsoft/EdgeWebView/Application" \
+    -name msedgewebview2.exe
+)
 ```
 
 The tested setup also has this per-application Wine override:
 
 ```sh
-WINEPREFIX="$HOME/.local/share/nx-studio/prefix" wine reg query \
-  'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' /v Version
+(
+  . "$HOME/.local/bin/nx-studio-wine-env"
+  "$wine" reg query 'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' /v Version
+)
 ```
 
 It should report `win7`. Rerun `install.sh` with both installers to repair a missing Runtime or override.
@@ -184,20 +207,17 @@ Only run those commands on a folder you own and intend to modify. For removable 
 Wine DPI is prefix-specific. Open Wine configuration for this prefix if NX Studio is too large or too small:
 
 ```sh
-WINEPREFIX="$HOME/.local/share/nx-studio/prefix" winecfg
+(
+  . "$HOME/.local/bin/nx-studio-wine-env"
+  "$wine" winecfg.exe
+)
 ```
 
 Use the Graphics tab to adjust DPI. The tested HiDPI configuration uses 192 DPI.
 
 ### Reset the prefix
 
-This deletes NX Studio's Wine installation and settings:
-
-```sh
-rm -rf "$HOME/.local/share/nx-studio/prefix"
-```
-
-Then rerun `install.sh` with both the Nikon and WebView2 installers. Back up any prefix-local data first.
+This deletes the NX Studio installation and settings in the selected prefix. Check the prefix path in your configuration first (default: `~/.local/share/nx-studio/prefix`), back up any prefix-local data, and close NX Studio. To retain a rollback copy, rename the prefix instead of deleting it. Then rerun `install.sh` with both installers.
 
 ## Scope
 
@@ -205,6 +225,7 @@ Validated workflows:
 
 - Browse Nikon NEF files.
 - Render image previews.
+- Save non-destructive NEF adjustments to a sidecar and export a JPEG.
 - Maximize NX Studio on a selected monitor.
 - Open and interact with the Export and Options dialogs on a multi-monitor Hyprland desktop.
 

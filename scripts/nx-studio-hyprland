@@ -1,21 +1,12 @@
 #!/bin/sh
 set -u
 
-export WINEPREFIX="${NX_STUDIO_WINEPREFIX:-$HOME/.local/share/nx-studio/prefix}"
-nx_exe="$WINEPREFIX/drive_c/Program Files/Nikon/NXStudio/NXStudio.exe"
-
-for command in wine xdotool; do
-  command -v "$command" >/dev/null 2>&1 || {
-    printf 'nx-studio-hyprland: required command not found: %s\n' "$command" >&2
-    exit 127
-  }
-done
-if [ ! -f "$nx_exe" ]; then
-  printf 'nx-studio-hyprland: NX Studio is not installed in %s\n' "$WINEPREFIX" >&2
-  exit 1
+if ! command -v xdotool >/dev/null 2>&1; then
+  printf '%s\n' 'nx-studio-hyprland: required command not found: xdotool' >&2
+  exit 127
 fi
 
-wine "$nx_exe" "$@" &
+"$(dirname -- "$0")/nx-studio" "$@" &
 wine_pid=$!
 hidden_helper=
 
