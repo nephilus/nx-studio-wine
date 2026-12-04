@@ -16,44 +16,37 @@ for file in "$installer" "$webview2_installer"; do
   }
 done
 
-for command in wine wineboot; do
-  command -v "$command" >/dev/null 2>&1 || {
-    printf 'Required command not found: %s\n' "$command" >&2
-    exit 127
-  }
-done
-
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-prefix=${NX_STUDIO_WINEPREFIX:-$HOME/.local/share/nx-studio/prefix}
+. "$repo_dir/scripts/nx-studio-wine-env"
 launcher_dir=$HOME/.local/bin
 desktop_dir=$HOME/.local/share/applications
 
-mkdir -p "$prefix" "$launcher_dir" "$desktop_dir"
-export WINEPREFIX=$prefix
+mkdir -p "$WINEPREFIX" "$launcher_dir" "$desktop_dir"
 export WINEARCH=win64
 
-wineboot -u
-winecfg -v win11
-wine "$installer"
+"$wine" wineboot.exe -u
+"$wine" winecfg.exe -v win11
+"$wine" "$installer"
 
 # NX Studio's Nikon ID/OAuth window embeds Microsoft Edge WebView2.
 # Keep the prefix on Windows 11 while using Wine's per-app compatibility
 # override for the WebView2 process.
-wine reg add 'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' \
+"$wine" reg add 'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' \
   /v Version /t REG_SZ /d win7 /f
-wine "$webview2_installer" /silent /install
+"$wine" "$webview2_installer" /silent /install
 
-nx_exe="$prefix/drive_c/Program Files/Nikon/NXStudio/NXStudio.exe"
+nx_exe="$WINEPREFIX/drive_c/Program Files/Nikon/NXStudio/NXStudio.exe"
 if [ ! -f "$nx_exe" ]; then
   printf '%s\n' 'NX Studio executable was not found after installation.' >&2
   exit 1
 fi
-webview2_root="$prefix/drive_c/Program Files (x86)/Microsoft/EdgeWebView/Application"
+webview2_root="$WINEPREFIX/drive_c/Program Files (x86)/Microsoft/EdgeWebView/Application"
 if ! find "$webview2_root" -name msedgewebview2.exe -print -quit 2>/dev/null | grep -q .; then
   printf '%s\n' 'Microsoft Edge WebView2 Runtime was not found after installation.' >&2
   exit 1
 fi
 
+install -m 0644 "$repo_dir/scripts/nx-studio-wine-env" "$launcher_dir/nx-studio-wine-env"
 install -m 0755 "$repo_dir/scripts/nx-studio" "$launcher_dir/nx-studio"
 install -m 0755 "$repo_dir/scripts/nx-studio-hyprland" \
   "$launcher_dir/nx-studio-hyprland"

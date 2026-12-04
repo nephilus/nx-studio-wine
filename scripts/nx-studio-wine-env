@@ -1,0 +1,21 @@
+# Source from an NX Studio script running with set -e.
+config="${XDG_CONFIG_HOME:-$HOME/.config}/nx-studio/environment"
+nx_wine_runtime=
+nx_wine_prefix="$HOME/.local/share/nx-studio/prefix"
+[ ! -f "$config" ] || . "$config"
+runtime=${NX_STUDIO_WINE_RUNTIME:-$nx_wine_runtime}
+export WINEPREFIX="${NX_STUDIO_WINEPREFIX:-$nx_wine_prefix}"
+
+if [ -n "$runtime" ]; then
+  wine="$runtime/bin/wine"
+  [ -x "$wine" ] || {
+    printf 'nx-studio: Wine runtime not found: %s\n' "$wine" >&2
+    exit 127
+  }
+else
+  wine=$(command -v wine) || {
+    printf '%s\n' 'nx-studio: required command not found: wine' >&2
+    exit 127
+  }
+fi
+unset WINELOADER WINESERVER WINEDLLPATH
